@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>GaksMC</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:#0f1115;color:#e8eaf0;display:flex;height:100vh}
+.side{width:300px;background:#161a22;padding:24px;display:flex;flex-direction:column;gap:14px;border-right:1px solid #232938}
+h1{margin:0 0 6px;font-size:28px;letter-spacing:1px}
+h1 span{color:#5ee27a}
+label{font-size:12px;color:#8b93a7;text-transform:uppercase;letter-spacing:.8px}
+input,select{width:100%;padding:10px;margin-top:6px;background:#0f1115;border:1px solid #2a3142;border-radius:8px;color:#e8eaf0;font-size:14px}
+input[type=range]{padding:0}
+button{padding:11px;border:0;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px;background:#232938;color:#e8eaf0}
+button:hover{background:#2d3548}
+#play{background:#3fbf5f;color:#06210f;font-size:17px;padding:14px;margin-top:auto}
+#play:hover{background:#52d673}
+#play:disabled{opacity:.5;cursor:wait}
+.main{flex:1;padding:24px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.bar{height:10px;background:#1b2030;border-radius:6px;overflow:hidden}
+#fill{height:100%;width:0;background:#3fbf5f;transition:width .15s}
+#status{font-size:13px;color:#8b93a7;min-height:18px}
+#log{flex:1;background:#0b0d11;border:1px solid #232938;border-radius:10px;padding:12px;font:12px Consolas,monospace;overflow:auto;white-space:pre-wrap;color:#9aa4bd}
+#acc{font-size:13px;color:#5ee27a}
+</style>
+</head>
+<body>
+<div class="side">
+  <h1>Gaks<span>MC</span></h1>
+  <div><label>Kullanıcı adı (offline)</label><input id="user" maxlength="16"></div>
+  <button id="ms">Microsoft ile giriş yap</button>
+  <div id="acc"></div>
+  <div><label>Sürüm</label><select id="ver"></select></div>
+  <div><label>RAM: <b id="ramv">4</b> GB</label><input id="ram" type="range" min="1" max="16" value="4"></div>
+  <div><label>Java yolu (boşsa sistem Java)</label><input id="java" placeholder="C:\\...\\bin\\javaw.exe"></div>
+  <button id="play">OYNA</button>
+</div>
+<div class="main">
+  <div class="bar"><div id="fill"></div></div>
+  <div id="status">Hazır.</div>
+  <div id="log"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const log=t=>{const l=$('log');l.textContent+=t+'\n';l.scrollTop=l.scrollHeight};
+let ms=false;
+(async()=>{
+  const s=await gaks.getSettings();
+  $('user').value=s.username;$('ram').value=s.ram;$('ramv').textContent=s.ram;$('java').value=s.javaPath;
+  try{
+    const v=await gaks.versions();
+    $('ver').innerHTML=v.list.map(x=>`<option>${x}</option>`).join('');
+    $('ver').value=s.version&&v.list.includes(s.version)?s.version:v.latest;
+  }catch(e){$('status').textContent='Sürüm listesi alınamadı (internet?)'}
+})();
+$('ram').oninput=()=>$('ramv').textContent=$('ram').value;
+$('ms').onclick=async()=>{
+  if(ms){await gaks.logout();ms=false;$('acc').textContent='';$('ms').textContent='Microsoft ile giriş yap';$('user').disabled=false;return}
+  try{
+    const r=await gaks.loginMS();ms=true;
+    $('acc').textContent='Giriş: '+r.name;$('ms').textContent='Çıkış yap';$('user').disabled=true;
+  }catch(e){$('status').textContent='Giriş iptal edildi / başarısız'}
+};
+$('play').onclick=async()=>{
+  $('play').disabled=true;$('fill').style.width='0';$('status').textContent='Başlatılıyor...';
+  const r=await gaks.launch({username:$('user').value.trim()||'Player',version:$('ver').value,ram:+$('ram').value,javaPath:$('java').value.trim()});
+  if(!r.ok){$('status').textContent='Hata: '+r.error;log('HATA: '+r.error);$('play').disabled=false}
+};
+gaks.onProgress(e=>{
+  if(e.total)$('fill').style.width=Math.min(100,e.task/e.total*100)+'%';
+  $('status').textContent=`İndiriliyor (${e.type}) ${e.task}/${e.total}`;
+});
+gaks.onLog(log);
+gaks.onStarted(()=>{$('status').textContent='Oyun çalışıyor...';$('fill').style.width='100%'});
+gaks.onClosed(c=>{$('status').textContent='Oyun kapandı (kod '+c+')';$('play').disabled=false});
+</script>
+</body>
+</html>
